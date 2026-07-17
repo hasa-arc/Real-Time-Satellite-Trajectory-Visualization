@@ -46,11 +46,8 @@ export function usePropagator(
   const genRef = useRef(0)
   const readyRef = useRef(false)
   const inFlightRef = useRef(false)
-  /** interval currently displayed (ms), null before first frame */
-  const activeT0Ref = useRef<number | null>(null)
+  /** t1 of the interval currently displayed (ms), null before first frame */
   const activeT1Ref = useRef<number | null>(null)
-  const playingRef = useRef(clock.playing)
-  playingRef.current = clock.playing
   /** early future frame, not yet activated */
   const pendingRef = useRef<PendingFrame | null>(null)
   const firstFrameRef = useRef(false)
@@ -59,9 +56,9 @@ export function usePropagator(
   const speedRef = useRef(clock.speed)
   speedRef.current = clock.speed
 
-  /** Interval length in simulated seconds, scaled to |time warp|. */
-  const intervalFor = useCallback((absSpeed: number) => {
-    return Math.min(Math.max(absSpeed * 1.5, 2), 240)
+  /** Interval length in simulated seconds, scaled to the time warp. */
+  const intervalFor = useCallback((speed: number) => {
+    return Math.min(Math.max(speed * 1.5, 2), 240)
   }, [])
 
   const requestInterval = useCallback((t0: number, t1: number) => {
@@ -83,7 +80,6 @@ export function usePropagator(
         frame.p1,
         frame.v1,
       )
-      activeT0Ref.current = frame.t0
       activeT1Ref.current = frame.t1
       if (!firstFrameRef.current) {
         firstFrameRef.current = true
@@ -108,7 +104,6 @@ export function usePropagator(
     const gen = ++genRef.current
     readyRef.current = false
     inFlightRef.current = false
-    activeT0Ref.current = null
     activeT1Ref.current = null
     pendingRef.current = null
     firstFrameRef.current = false
@@ -140,11 +135,10 @@ export function usePropagator(
         if (initTimerRef.current) clearTimeout(initTimerRef.current)
         readyRef.current = true
         setDegraded(null)
-        // request the first frame immediately, in the direction of travel
+        // request the first frame immediately
         const now = clock.getTime()
-        const dur = intervalFor(Math.abs(speedRef.current)) * 1000
-        if (speedRef.current < 0) requestInterval(now - dur, now)
-        else requestInterval(now, now + dur)
+        const dur = intervalFor(speedRef.current) * 1000
+        requestInterval(now, now + dur)
         return
       }
       if (msg.type === 'frame') {
@@ -158,11 +152,7 @@ export function usePropagator(
           v1: new Float32Array(msg.v1),
         }
         const now = clock.getTime()
-        const dir = speedRef.current < 0 ? -1 : 1
-        const due =
-          activeT1Ref.current === null ||
-          (dir > 0 ? now >= frame.t0 : now <= frame.t1)
-        if (due) {
+        if (activeT1Ref.current === null || now >= frame.t0) {
           // first frame, or one that is already due: apply immediately
           activate(frame)
         } else {
@@ -197,15 +187,13 @@ export function usePropagator(
   // scheduler: activate pending intervals on time, keep the forward buffer full
   useEffect(() => {
     const id = setInterval(() => {
-      if (!readyRef.current || !playingRef.current) return
+      if (!readyRef.current) return
       const now = clock.getTime()
-      const dir = speedRef.current < 0 ? -1 : 1
 
       // activate the pending interval once simulated time reaches its start
       const pending = pendingRef.current
       if (pending) {
-        const due = dir > 0 ? now >= pending.t0 : now <= pending.t1
-        if (due) {
+        if (now >= pending.t0) {
           pendingRef.current = null
           activate(pending)
         } else {
@@ -214,21 +202,13 @@ export function usePropagator(
       }
 
       if (inFlightRef.current) return
-      const durMs = intervalFor(Math.abs(speedRef.current)) * 1000
-      const leadMs = Math.max(durMs * 0.35, Math.abs(speedRef.current) * 600)
-      if (dir > 0) {
-        const activeT1 = activeT1Ref.current
-        if (activeT1 === null || now > activeT1 - leadMs) {
-          // chain intervals when possible so motion is seamless
-          const t0 = activeT1 !== null && now <= activeT1 ? activeT1 : now
-          requestInterval(t0, t0 + durMs)
-        }
-      } else {
-        const activeT0 = activeT0Ref.current
-        if (activeT0 === null || now < activeT0 + leadMs) {
-          const t1 = activeT0 !== null && now >= activeT0 ? activeT0 : now
-          requestInterval(t1 - durMs, t1)
-        }
+      const durMs = intervalFor(speedRef.current) * 1000
+      const activeT1 = activeT1Ref.current
+      const leadMs = Math.max(durMs * 0.35, speedRef.current * 600)
+      if (activeT1 === null || now > activeT1 - leadMs) {
+        // chain intervals when possible so motion is seamless
+        const t0 = activeT1 !== null && now <= activeT1 ? activeT1 : now
+        requestInterval(t0, t0 + durMs)
       }
     }, 120)
     return () => clearInterval(id)

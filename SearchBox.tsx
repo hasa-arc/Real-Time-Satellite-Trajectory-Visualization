@@ -52,16 +52,7 @@ export default function SearchBox({ sats, onSelect }: SearchBoxProps) {
   }
 
   return (
-    <div className="pointer-events-auto relative">
-      <svg
-        viewBox="0 0 16 16"
-        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 stroke-slate-500"
-        fill="none"
-        strokeWidth="1.6"
-      >
-        <circle cx="7" cy="7" r="5" />
-        <path d="M11 11l3.5 3.5" />
-      </svg>
+    <div className="relative">
       <input
         ref={inputRef}
         value={query}
@@ -73,26 +64,27 @@ export default function SearchBox({ sats, onSelect }: SearchBoxProps) {
         onKeyDown={(e) => {
           if (e.key === 'Enter' && results.length > 0) choose(results[0])
           if (e.key === 'Escape') {
-            if (query) setQuery('')
-            else inputRef.current?.blur()
+            if (query) {
+              setQuery('')
+            } else {
+              inputRef.current?.blur()
+            }
             setOpen(false)
           }
         }}
-        placeholder="Search satellite or NORAD id…"
-        className="w-full rounded-xl border border-white/10 bg-[#0a0e14]/70 py-2.5 pl-9 pr-3 font-mono text-xs text-slate-200 placeholder-slate-500 outline-none backdrop-blur-xl focus:border-sky-400/40"
+        placeholder="Search name or NORAD ID…"
+        className="w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-sky-400/40"
       />
       {open && results.length > 0 && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-white/10 bg-[#0b0f16]/95 backdrop-blur-xl">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-white/10 bg-[#0b0f16]/95 backdrop-blur-md">
           {results.map((i) => (
             <button
               key={sats[i].norad}
               onClick={() => choose(i)}
-              className="flex min-h-[36px] w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-sky-400/10"
+              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs hover:bg-sky-400/10"
             >
-              <span className="truncate font-mono text-xs text-slate-200">{sats[i].name}</span>
-              <span className="shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
-                #{sats[i].norad}
-              </span>
+              <span className="truncate text-slate-200">{sats[i].name}</span>
+              <span className="shrink-0 tabular-nums text-slate-500">#{sats[i].norad}</span>
             </button>
           ))}
         </div>

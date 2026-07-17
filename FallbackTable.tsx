@@ -60,7 +60,7 @@ export default function FallbackTable({ dataset }: { dataset: Dataset | null }) 
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10 text-slate-200">
-      <h1 className="font-mono text-xl font-semibold tracking-[0.34em]"><span className="logo-o">O</span>RBIT VEIL</h1>
+      <h1 className="text-xl font-bold tracking-[0.25em]">LEO LIVE</h1>
       <p className="mt-1 text-xs text-slate-400">
         Real-time orbital satellite visualization · CelesTrak TLE × SGP4 propagation
       </p>
@@ -70,7 +70,7 @@ export default function FallbackTable({ dataset }: { dataset: Dataset | null }) 
       </div>
       {dataset && (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {UI_GROUPS.map((g, i) => (
               <div key={g.key} className="rounded-lg border border-white/10 px-3 py-2">
                 <div className="text-[11px] text-slate-500">{g.label}</div>

@@ -6,10 +6,7 @@ import type { SatInfo } from '@/lib/satellites'
 import { useSimClock } from '@/hooks/useSimClock'
 import { useTleData } from '@/hooks/useTleData'
 import { usePropagator } from '@/hooks/usePropagator'
-import IdentityBlock from '@/components/hud/IdentityBlock'
-import ClockCard from '@/components/hud/ClockCard'
-import TimeController from '@/components/hud/TimeController'
-import LayerPanel from '@/components/hud/LayerPanel'
+import TrackerHud from '@/components/hud/TrackerHud'
 import SearchBox from '@/components/hud/SearchBox'
 import DetailPanel from '@/components/hud/DetailPanel'
 import type { Telemetry } from '@/components/hud/DetailPanel'
@@ -17,7 +14,6 @@ import FallbackTable from '@/components/FallbackTable'
 
 const EARTH_R = 6371
 const EMPTY_SATS: SatInfo[] = []
-const DEEP_LINK_SPEEDS = [-240, -60, -10, 1, 10, 60, 240]
 
 interface HoverState {
   index: number
@@ -59,8 +55,6 @@ export default function Home() {
   const [showOrbit, setShowOrbit] = useState(true)
   const [showFoot, setShowFoot] = useState(true)
   const [follow, setFollow] = useState(false)
-  const [fps, setFps] = useState(0)
-  const [layersOpen, setLayersOpen] = useState(false)
 
   const satsRef = useRef<SatInfo[]>(EMPTY_SATS)
   const noradMapRef = useRef(new Map<number, number>())
@@ -173,7 +167,6 @@ export default function Home() {
       onHover: (idx, x, y) => setHover(idx !== null ? { index: idx, x, y } : null),
       onContextLost: () => setCtxLost(true),
       onContextRestored: () => setCtxLost(false),
-      onFps: (v) => setFps(v),
       orbitProvider,
       footprintProvider,
     })
@@ -225,7 +218,7 @@ export default function Home() {
       urlInitRef.current = true
       const params = new URLSearchParams(window.location.search)
       const sp = parseInt(params.get('speed') ?? '', 10)
-      if (DEEP_LINK_SPEEDS.includes(sp)) clock.setSpeed(sp)
+      if ([1, 60, 600].includes(sp)) clock.setSpeed(sp)
       const p = params.get('sat')
       if (p) {
         const idx = map.get(parseInt(p, 10))
@@ -305,11 +298,10 @@ export default function Home() {
   // tooltip stays inside the viewport
   const tooltipPos = hover
     ? {
-        left: Math.min(hover.x + 14, window.innerWidth - 190),
+        left: Math.min(hover.x + 14, window.innerWidth - 180),
         top: Math.min(hover.y + 14, window.innerHeight - 44),
       }
     : null
-  const hoverSat = hover ? satsRef.current[hover.index] : null
 
   if (!webglOk) {
     return (
@@ -323,77 +315,26 @@ export default function Home() {
     <div className="relative h-full w-full overflow-hidden bg-[#04060a] font-sans text-slate-200">
       <div ref={mountRef} className="absolute inset-0" />
 
-      {/* hover tooltip */}
-      {hover && tooltipPos && hoverSat && (
+      {hover && tooltipPos && (
         <div
-          className="pointer-events-none fixed z-30 flex max-w-[180px] items-center gap-1.5 truncate rounded-md border border-white/10 bg-[#0b0f16]/90 px-2.5 py-1 backdrop-blur-sm"
+          className="pointer-events-none fixed z-30 max-w-[170px] truncate rounded-md border border-white/10 bg-[#0b0f16]/90 px-2.5 py-1 text-xs backdrop-blur-sm"
           style={tooltipPos}
         >
-          <span
-            className="h-[6px] w-[6px] shrink-0 rounded-full"
-            style={{ background: UI_GROUPS[hoverSat.group]?.color }}
-          />
-          <span className="truncate font-mono text-[11px] text-slate-200">
-            {hoverSat.name}
-          </span>
+          {satsRef.current[hover.index]?.name}
         </div>
       )}
 
-      {/* top-left identity */}
-      <div className="absolute left-4 top-4 z-20 md:left-7 md:top-6">
-        <IdentityBlock total={dataset?.total ?? 0} />
-      </div>
-
-      {/* clock card: top-center on desktop, top-right on mobile */}
-      <div className="absolute right-4 top-4 z-20 md:left-1/2 md:right-auto md:top-6 md:-translate-x-1/2">
-        <ClockCard clock={clock} />
-      </div>
-
-      {/* search: top-right on desktop, below the top row on mobile */}
-      <div className="absolute left-4 right-4 top-[84px] z-20 md:left-auto md:right-7 md:top-6 md:w-[300px]">
-        <SearchBox sats={sats} onSelect={selectSat} />
-      </div>
-
-      {/* layers: static panel on desktop */}
-      <div className="absolute bottom-7 left-7 z-20 max-md:hidden">
-        <LayerPanel
-          counts={dataset?.counts ?? UI_GROUPS.map(() => 0)}
-          visible={groupVisible}
-          onToggle={toggleGroup}
-        />
-      </div>
-
-      {/* layers: toggle + bottom sheet on mobile */}
-      <button
-        onClick={() => setLayersOpen((v) => !v)}
-        className="absolute bottom-[92px] left-4 z-20 rounded-full border border-white/10 bg-[#0a0e14]/75 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-400 backdrop-blur-xl md:hidden"
-      >
-        Layers
-      </button>
-      {layersOpen && (
-        <div className="absolute inset-x-3 bottom-[140px] z-20 md:hidden">
-          <LayerPanel
-            counts={dataset?.counts ?? UI_GROUPS.map(() => 0)}
-            visible={groupVisible}
-            onToggle={toggleGroup}
-          />
-        </div>
+      {dataset && (
+        <TrackerHud
+          dataset={dataset}
+          clock={clock}
+          groupVisible={groupVisible}
+          onToggleGroup={toggleGroup}
+        >
+          <SearchBox sats={sats} onSelect={selectSat} />
+        </TrackerHud>
       )}
 
-      {/* time controller */}
-      <div className="absolute bottom-5 left-1/2 z-20 max-w-[calc(100vw-16px)] -translate-x-1/2 pb-[env(safe-area-inset-bottom)]">
-        <TimeController clock={clock} />
-      </div>
-
-      {/* footer credit + fps */}
-      <div className="pointer-events-none absolute bottom-1.5 left-7 z-10 hidden font-mono text-[10px] tracking-wider text-slate-600 md:block">
-        TLE CelesTrak · SGP4 satellite.js · Imagery NASA Blue Marble
-      </div>
-      <div className="pointer-events-none absolute bottom-1.5 right-7 z-10 hidden font-mono text-[10px] tabular-nums tracking-wider text-slate-600 md:block">
-        {fps} fps
-      </div>
-
-      {/* detail panel */}
       {selSat && (
         <DetailPanel
           sat={selSat}
@@ -409,10 +350,16 @@ export default function Home() {
       )}
 
       {degraded && (
-        <div className="absolute bottom-[92px] right-4 z-20 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-[11px] text-amber-200">
+        <div className="absolute bottom-4 left-4 z-20 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-[11px] text-amber-200">
           Live propagation degraded: {degraded}
         </div>
       )}
+
+      <div className="pointer-events-none absolute bottom-4 right-6 z-10 hidden text-right text-[11px] leading-5 text-slate-600 md:block">
+        drag to rotate · scroll to zoom
+        <br />
+        click a satellite to inspect
+      </div>
 
       {ctxLost && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#04060a]/90">
@@ -430,19 +377,15 @@ export default function Home() {
 
       {status === 'loading' && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#04060a]">
-          <div className="font-mono text-xl font-semibold tracking-[0.34em] text-white">
-            <span className="logo-o">O</span>RBIT VEIL
-          </div>
+          <div className="text-xl font-bold tracking-[0.3em] text-white">LEO LIVE</div>
           <div className="mt-6 h-7 w-7 animate-spin rounded-full border-2 border-sky-400/25 border-t-sky-300" />
-          <div className="mt-4 font-mono text-xs text-slate-500">Loading orbital data…</div>
+          <div className="mt-4 text-xs text-slate-500">Loading orbital data…</div>
         </div>
       )}
 
       {status === 'error' && !dataset && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#04060a]">
-          <div className="font-mono text-xl font-semibold tracking-[0.34em] text-white">
-            <span className="logo-o">O</span>RBIT VEIL
-          </div>
+          <div className="text-xl font-bold tracking-[0.3em] text-white">LEO LIVE</div>
           <div className="mt-6 max-w-sm text-center text-sm text-rose-300">
             Failed to load orbital data{error ? `: ${error}` : '.'}
           </div>

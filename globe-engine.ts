@@ -23,8 +23,6 @@ export interface EngineCallbacks {
   onHover: (index: number | null, clientX: number, clientY: number) => void
   onContextLost: () => void
   onContextRestored: () => void
-  /** reported ~once per second */
-  onFps?: (fps: number) => void
   /** Fill `past` (t-P/2..t) and `future` (t..t+P/2) with unit ECI points. */
   orbitProvider: (
     index: number,
@@ -86,7 +84,7 @@ void main() {
   float d = length(c);
   if (d > 0.5) discard;
   float core = smoothstep(0.30, 0.10, d);
-  float halo = smoothstep(0.5, 0.12, d) * 0.5;
+  float halo = smoothstep(0.5, 0.12, d) * 0.55;
   vec3 col = vColor * (0.5 + uIntensity * core);
   gl_FragColor = vec4(col, max(halo, core));
 }
@@ -117,8 +115,6 @@ void main() {
   float sd = dot(n, uSunDir);
   float dayMix = smoothstep(-0.05, 0.15, sd);
   vec3 dayT = texture2D(uDay, vUv).rgb;
-  float luma = dot(dayT, vec3(0.299, 0.587, 0.114));
-  dayT = clamp(mix(vec3(luma), dayT, 1.28), 0.0, 1.0); // livelier oceans
   vec3 nightT = texture2D(uNight, vUv).rgb;
   float lit = clamp(sd * 1.1, 0.0, 1.0);
   vec3 col = dayT * lit * 0.78 + dayT * 0.02;
@@ -142,7 +138,7 @@ const ATMO_FRAG = /* glsl */ `
 varying vec3 vN;
 void main() {
   float intensity = pow(max(0.60 - dot(normalize(vN), vec3(0.0, 0.0, 1.0)), 0.0), 4.5);
-  gl_FragColor = vec4(0.30, 0.55, 1.05, 1.0) * intensity * 1.6;
+  gl_FragColor = vec4(0.30, 0.55, 1.05, 1.0) * intensity * 2.0;
 }
 `
 
@@ -212,8 +208,6 @@ export class GlobeEngine {
   private frameTimes: number[] = []
   private dprReduced = false
   private lastFrameT = 0
-  private fpsCount = 0
-  private fpsWindowStart = 0
 
   constructor(container: HTMLElement, cb: EngineCallbacks) {
     this.container = container
@@ -231,8 +225,8 @@ export class GlobeEngine {
     const initH = Math.max(1, container.clientHeight)
     this.camera = new THREE.PerspectiveCamera(42, initW / initH, 0.05, 400)
     this.camera.up.set(0, 0, 1)
-    // large, dominant Earth; lower edge may bleed off the viewport
-    this.camera.position.set(1.0, -2.75, 1.35)
+    // Earth diameter ~70% of viewport height at this distance
+    this.camera.position.set(1.15, -3.3, 1.6)
     this.applyViewOffset()
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -379,7 +373,7 @@ export class GlobeEngine {
   }
 
   private makeStars(): THREE.Points {
-    const N = 1400
+    const N = 3200
     const pos = new Float32Array(N * 3)
     const col = new Float32Array(N * 3)
     for (let i = 0; i < N; i++) {
@@ -392,18 +386,18 @@ export class GlobeEngine {
       y = (y / len) * r
       z = (z / len) * r
       pos.set([x, y, z], i * 3)
-      const b = 0.2 + Math.random() * 0.45 // sparse and restrained, under bloom threshold
+      const b = 0.25 + Math.random() * 0.5 // restrained, stays under bloom threshold
       col.set([b, b, Math.min(0.8, b + 0.1)], i * 3)
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     g.setAttribute('color', new THREE.BufferAttribute(col, 3))
     const m = new THREE.PointsMaterial({
-      size: 1.0,
+      size: 1.1,
       sizeAttenuation: false,
       vertexColors: true,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.75,
       depthWrite: false,
     })
     const p = new THREE.Points(g, m)
@@ -416,15 +410,7 @@ export class GlobeEngine {
     const w = Math.max(1, this.container.clientWidth)
     const h = Math.max(1, this.container.clientHeight)
     if (w >= 1024 && w > h) {
-      // shift Earth right and slightly down, keeping it clear of the HUD
-      this.camera.setViewOffset(
-        w,
-        h,
-        -Math.round(w * 0.09),
-        -Math.round(h * 0.05),
-        w,
-        h,
-      )
+      this.camera.setViewOffset(w, h, -Math.round(w * 0.11), 0, w, h)
     } else {
       this.camera.clearViewOffset()
     }
@@ -520,7 +506,7 @@ export class GlobeEngine {
           uDur: { value: 1 },
           uScale: { value: 1 },
           uPixelRatio: { value: this.appliedDpr || 1 },
-          uIntensity: { value: 2.1 },
+          uIntensity: { value: 1.9 },
         },
         transparent: true,
         blending: THREE.AdditiveBlending,
@@ -777,17 +763,8 @@ export class GlobeEngine {
     )
   }
 
-  /** FPS meter + quality cap reduction if the device cannot keep up. */
+  /** Lower the quality cap to DPR 1 if the device cannot keep up. */
   private monitorPerf(now: number) {
-    // fps meter, reported ~once per second
-    this.fpsCount++
-    if (this.fpsWindowStart === 0) this.fpsWindowStart = now
-    const windowMs = now - this.fpsWindowStart
-    if (windowMs >= 1000) {
-      this.cb.onFps?.(Math.round((this.fpsCount * 1000) / windowMs))
-      this.fpsCount = 0
-      this.fpsWindowStart = now
-    }
     if (this.dprReduced) return
     if (this.lastFrameT) this.frameTimes.push(now - this.lastFrameT)
     if (this.frameTimes.length >= 120) {
